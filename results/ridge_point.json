@@ -1,0 +1,68 @@
+{
+  "all": {
+    "mae": 23.015756843615925,
+    "n": 105096,
+    "rmae": 0.990663432759515,
+    "dm_stat": -2.2661054617253935,
+    "dm_p": 0.023444926928442023
+  },
+  "negative": {
+    "mae": 9.5280331667108,
+    "n": 31943,
+    "rmae": 1.0371292223537203,
+    "dm_stat": 12.013719652513243,
+    "dm_p": 3.0099545549968387e-33
+  },
+  "spike": {
+    "mae": 2003.762693022777,
+    "n": 319,
+    "rmae": 1.0049913842799758,
+    "dm_stat": 0.4899596640526431,
+    "dm_p": 0.6241624418311444
+  },
+  "normal": {
+    "mae": 20.255783270425223,
+    "n": 72834,
+    "rmae": 0.9756197525763504,
+    "dm_stat": -5.741706184222991,
+    "dm_p": 9.372734514917782e-09
+  },
+  "model": "ridge",
+  "seed": 2024111609,
+  "config": {
+    "model": "ridge",
+    "loss": "mae(l1)",
+    "exog": "full",
+    "n_features": 22,
+    "features": [
+      "lag_1",
+      "lag_12",
+      "lag_288",
+      "lag_2016",
+      "lag_0",
+      "roll_mean_12",
+      "roll_std_12",
+      "roll_max_12",
+      "roll_min_12",
+      "roll_mean_288",
+      "roll_std_288",
+      "roll_max_288",
+      "roll_min_288",
+      "diff_288",
+      "ratio_288",
+      "hour_sin",
+      "hour_cos",
+      "weekday_sin",
+      "weekday_cos",
+      "month_sin",
+      "month_cos",
+      "is_weekend"
+    ],
+    "train_rows": 207200,
+    "val_rows": 105408,
+    "test_rows": 105096,
+    "seed": 2024111609,
+    "best_alpha": 0.1,
+    "criterion": "l1"
+  }
+}
