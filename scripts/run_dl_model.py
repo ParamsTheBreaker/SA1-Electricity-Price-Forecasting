@@ -5,6 +5,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import argparse
 import numpy as np
 import pandas as pd
+import torch
 
 from src.models.timesnet import TimesNetModel
 from src.models.dlinear import DLinear
@@ -94,6 +95,24 @@ def build_exog(mode, scaler="robust", clip=8.0):
     return out, feats, info
 
 
+def ckpt_path(model_name, head):
+    suffix = "" if head == "linear" else f"_{head}"
+    return os.path.join("models", f"{model_name}{suffix}.pt")
+
+
+def save_checkpoint(path, model, args, in_ch, feat_names):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    torch.save({
+        "state_dict": {k: v.detach().cpu() for k, v in model.net.state_dict().items()},
+        "head_state_dict": {k: v.detach().cpu() for k, v in model.head.state_dict().items()},
+        "center": float(model.center),
+        "scale": float(model.scale),
+        "in_ch": int(in_ch),
+        "feature_names": list(feat_names or []),
+        "args": vars(args),
+    }, path)
+
+
 def build_model(args, in_ch):
     q = None
     if args.head == "quantile":
@@ -155,12 +174,15 @@ def main():
     parser.add_argument("--internal_norm", default="auto", choices=["auto", "on", "off"])
     parser.add_argument("--no_save", action="store_true")
     parser.add_argument("--save_preds", default="", metavar="DIR")
+    parser.add_argument("--save_ckpt", action="store_true",
+                        help="save trained weights to models/<model>[_quantile].pt")
+    parser.add_argument("--load_ckpt", default="", metavar="PATH",
+                        help="load weights from a .pt file instead of training")
     args = parser.parse_args()
 
     if args.no_exog:
         args.exog = "none"
 
-    import torch
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
 
@@ -190,12 +212,26 @@ def main():
             freq_idx, per = preview_periods(train, args.seq_len, args.top_k)
             print(f"[period] top_freq={freq_idx.tolist()} period={per.tolist()}")
 
-    model.fit(train, val, train_exog, val_exog)
-
-    if isinstance(model, DLinear):
-        used = model.channel_usage(names=feat_names, top=5)
-        print("[dlinear] channel_mix top-5 = " +
-              ", ".join(f"{n}:{w:+.3f}" for n, w in used))
+    if args.load_ckpt:
+        # skip training entirely: rebuild the identical architecture and restore weights
+        ckpt = torch.load(args.load_ckpt, map_location=model.device, weights_only=True)
+        model.net.load_state_dict(ckpt["state_dict"])
+        if ckpt.get("head_state_dict"):
+            model.head.load_state_dict(ckpt["head_state_dict"])
+        model.center = float(ckpt["center"])
+        model.scale = float(ckpt["scale"])
+        print(f"[ckpt  ] loaded {args.load_ckpt} "
+              f"(trained as {ckpt['args']['model']}/{ckpt['args']['head']})")
+    else:
+        model.fit(train, val, train_exog, val_exog)
+        if isinstance(model, DLinear):
+            used = model.channel_usage(names=feat_names, top=5)
+            print("[dlinear] channel_mix top-5 = " +
+                  ", ".join(f"{n}:{w:+.3f}" for n, w in used))
+        if args.save_ckpt:
+            path = ckpt_path(args.model, args.head)
+            save_checkpoint(path, model, args, in_ch, feat_names)
+            print(f"[ckpt  ] saved {path}")
 
     preds_all = model.predict(test, stride=1, exog=test_exog)
     true = model.predict_targets(test, stride=1)[:, 0]

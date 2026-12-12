@@ -73,7 +73,8 @@
 ├── scripts/
 │   ├── run_point_baseline.py            基线：seasonal_naive / ridge / lightgbm
 │   ├── run_dl_model.py                  深度模型：dlinear / tide / tsmixer / timesnet
-│   └── merge_preds.py                   合并逐点预测为宽表，并与 JSON 交叉校验
+│   ├── merge_preds.py                   合并逐点预测为宽表，并与 JSON 交叉校验
+│   └── predict_from_ckpt.py             从 models/*.pt 加载权重直接推理
 ├── notebooks/
 │   ├── EDA.py                           描述统计、平稳性、ACF/PACF、MSTL、分布图
 │   ├── pred_viz.py                      预测对比图 + results/pred_metrics.csv
@@ -87,9 +88,12 @@
 │       ├── {seasonal_naive,ridge,lightgbm,dlinear,tide,tsmixer}.csv
 │       ├── {tide,tsmixer}_quantile.csv  分位数头，附 pred_q10/q50/q90
 │       └── preds_all.csv                合并宽表：6 模型预测 + 真值 + persistence
-├── models/                              已训练基线的序列化文件
+├── models/                              已训练模型，可直接加载推理，无需重训
 │   ├── ridge                            基线 Ridge 的 joblib 序列化
-│   └── lightgbm.txt                     LightGBM booster（文本格式）
+│   ├── lightgbm.txt                     LightGBM booster（文本格式）
+│   ├── dlinear.pt                       DLinear 权重 + 归一化参数 + 训练配置
+│   ├── tide.pt                          TiDE（同上）
+│   └── tsmixer.pt                       TSMixer（同上）
 └── figs/                                14 张图（EDA 8、预测对比 4、成本 1、分时误差 1）
 ```
 
@@ -236,7 +240,20 @@ $env:PYTHONIOENCODING = "utf-8"
 & $py scripts\run_dl_model.py --model tide --head quantile --quantiles 0.05,0.5,0.95
 ```
 
-### 5.4 合并预测、生成图表与成本评估
+### 5.4 直接加载已训练权重推理（无需重训）
+
+`models/*.pt` 内含网络权重、`center/scale` 归一化参数与完整训练配置，可原样重建模型。需先执行 5.1 生成 `data/processed/`。
+
+```powershell
+& $py scripts\predict_from_ckpt.py                                     # 逐个加载 models/*.pt 并输出指标
+& $py scripts\predict_from_ckpt.py --ckpt models\dlinear.pt            # 指定单个
+& $py scripts\predict_from_ckpt.py --save_preds results\predictions    # 同时导出逐点预测
+& $py scripts\run_dl_model.py --model tide --load_ckpt models\tide.pt  # 复用同一入口加载
+```
+
+加载后的结果与仓库 README 表 1 完全一致（dlinear 23.089755 / tide 22.948065 / tsmixer 22.402380）。
+
+### 5.5 合并预测、生成图表与成本评估
 
 ```powershell
 & $py scripts\merge_preds.py          # -> results/predictions/preds_all.csv（含与 JSON 的 MAE 交叉校验）
@@ -244,7 +261,7 @@ $env:PYTHONIOENCODING = "utf-8"
 & $py notebooks\cost_eval.py          # -> results/cost_ranking.csv + figs/cost_ranking.png
 ```
 
-### 5.5 常用附加选项
+### 5.6 常用附加选项
 
 ```powershell
 # 冒烟测试：2 个 epoch，不落盘
@@ -267,7 +284,7 @@ $env:PYTHONIOENCODING = "utf-8"
 & $py scripts\run_point_baseline.py --help
 ```
 
-### 5.6 预期耗时（RTX 4070 Laptop，GPU）
+### 5.7 预期耗时（RTX 4070 Laptop，GPU）
 
 | 步骤 | 耗时 |
 |---|---|
@@ -279,7 +296,7 @@ $env:PYTHONIOENCODING = "utf-8"
 | tide（~38 epoch） | ~12 min |
 | merge_preds / pred_viz / cost_eval | 各 < 1 min |
 
-### 5.7 读取逐点结果做后续分析
+### 5.8 读取逐点结果做后续分析
 
 ```python
 import pandas as pd
